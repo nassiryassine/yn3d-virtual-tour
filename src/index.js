@@ -292,6 +292,14 @@ async function handleApi(request, env) {
     }
   }
 
+  const categoryMatch = path.match(/^\/api\/categories\/(\d+)$/);
+  if (categoryMatch && method === "DELETE") {
+    const categoryId = Number(categoryMatch[1]);
+    await env.DB.prepare("UPDATE projects SET category_id = NULL WHERE category_id = ?").bind(categoryId).run();
+    await env.DB.prepare("DELETE FROM categories WHERE id = ?").bind(categoryId).run();
+    return json({ ok: true });
+  }
+
   if (path === "/api/projects" && method === "GET") {
     const result = await env.DB.prepare(
       "SELECT p.*, c.name AS category_name FROM projects p LEFT JOIN categories c ON c.id = p.category_id ORDER BY p.sort_order, p.id DESC"
@@ -371,6 +379,20 @@ async function handleApi(request, env) {
       "SELECT id, image_url, image_type, sort_order FROM project_images WHERE project_id = ? AND image_type IN ('cover', 'gallery', 'image') ORDER BY sort_order, id"
     ).bind(projectId).all();
     return json({ ok: true, images: remaining.results || [], cover_image: coverImage });
+  }
+
+  const imageOrderMatch = path.match(/^\/api\/projects\/(\d+)\/images\/reorder$/);
+  if (imageOrderMatch && method === "PUT") {
+    const projectId = Number(imageOrderMatch[1]);
+    const body = await request.json().catch(() => ({}));
+    const ids = Array.isArray(body.ids) ? body.ids.map(Number) : [];
+    const current = await env.DB.prepare("SELECT id FROM project_images WHERE project_id = ? AND image_type IN ('cover', 'gallery', 'image')").bind(projectId).all();
+    const valid = (current.results || []).map(x => Number(x.id));
+    if (ids.length !== valid.length || ids.some(id => !valid.includes(id)) || new Set(ids).size !== ids.length) return json({ error: "قائمة ترتيب الصور غير صالحة." }, 400);
+    for (let i = 0; i < ids.length; i++) {
+      await env.DB.prepare("UPDATE project_images SET sort_order = ? WHERE id = ? AND project_id = ?").bind(i, ids[i], projectId).run();
+    }
+    return json({ ok: true });
   }
 
   const panoramaDeleteMatch = path.match(/^\/api\/projects\/(\d+)\/panoramas\/(\d+)$/);
@@ -482,6 +504,7 @@ async function handleApi(request, env) {
 
   if (projectMatch && method === "DELETE") {
     const id = Number(projectMatch[1]);
+    await env.DB.prepare("DELETE FROM project_images WHERE project_id = ?").bind(id).run();
     await env.DB.prepare("DELETE FROM projects WHERE id = ?").bind(id).run();
     return json({ ok: true });
   }
@@ -493,7 +516,7 @@ async function handleApi(request, env) {
     const isProjectAudio=String(form.get("image_type")||"")==="projectAudio";
     const isHeroVideo=String(form.get("image_type")||"")==="heroVideo";
     const isLogo=String(form.get("image_type")||"")==="logo";
-    if(isHeroVideo?!["video/mp4","video/webm"].includes(file.type):isProjectAudio?(file.type!=="audio/mpeg"&&!/\\.mp3$/i.test(file.name||"")):!["image/jpeg","image/png","image/webp"].includes(file.type)){
+    if(isHeroVideo?!["video/mp4","video/webm"].includes(file.type):isProjectAudio?(file.type!=="audio/mpeg"&&!/\.mp3$/i.test(file.name||"")):!["image/jpeg","image/png","image/webp"].includes(file.type)){
       return json({error:isHeroVideo?"يرجى رفع فيديو MP4 أو WEBM فقط.":isProjectAudio?"يرجى رفع ملف MP3 فقط.":"الصيغ المدعومة هي JPG وPNG وWEBP فقط."},415);
     }
     if (file.size > MAX_UPLOAD_BYTES) return json({ error: "حجم الملف يتجاوز 20 ميجابايت. قلّل حجمه ثم أعد المحاولة." }, 413);

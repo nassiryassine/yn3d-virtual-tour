@@ -1,23 +1,49 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#111111"><meta name="description" content="Yassine Nassir — Architectural Visualization and 360° Virtual Tours.">
-  <title>YN 3D — Architectural Visualization</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Yassine Nassir, architectural visualization and 360° virtual tours in Riyadh, Saudi Arabia.">
+<meta name="theme-color" content="#111516">
+<title>YN 3D | Architectural Visualization</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23111516'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23e8501e'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="css/site.css">
 </head>
 <body>
-  <header class="site-header"><a class="brand" href="index.html"><span class="brand-mark" id="header-brand-mark">YN<span>.</span></span><span class="brand-caption">ARCHITECTURAL<br>VISUALIZATION</span></a><nav><a href="#work">PROJECTS</a><a href="#about">ABOUT</a><a class="nav-contact" href="mailto:hello@example.com">CONTACT <span>↗</span></a></nav><button class="menu-toggle" aria-label="Open menu">☰</button></header>
-  <main>
-    <section class="hero"><div class="hero-copy"><p class="eyebrow"><span></span> <span id="hero-eyebrow-text">INDEPENDENT 3D DESIGNER · RIYADH</span></p><h1><span id="hero-heading-text">DESIGN<br>YOUR</span> <em id="hero-highlight-text">VISION.</em></h1><p class="hero-text" id="hero-description-text">Architectural visualization that turns ideas into immersive experiences.</p><div class="hero-actions"><a class="button button-gold" id="hero-primary-link" href="#work"><span id="hero-primary-text">EXPLORE PROJECTS</span> <span>↗</span></a><a class="text-link" href="#about"><span id="hero-secondary-text">DISCOVER MORE</span> <span>↓</span></a></div></div><div class="hero-visual"><div class="hero-image"><video class="hero-background-video" id="hero-background-video" autoplay muted loop playsinline preload="metadata" aria-hidden="true"></video></div><div class="hero-image-label"><span>01 / SELECTED WORK</span><span>ARCHITECTURE · INTERIORS · 360°</span></div><div class="hero-stamp">3D<br>TO<br>REALITY</div></div><div class="hero-bottom"><span>BASED IN SAUDI ARABIA</span><span>SCROLL TO EXPLORE ↓</span><span>© YASSINE NASSIR 2026</span></div></section>
-    <section class="intro" id="about"><p class="eyebrow" id="about-eyebrow-text">01 — THE APPROACH</p><div><h2 id="about-heading-text">Spaces are not just seen.<br><em>They are experienced.</em></h2><p id="about-description-text">Architectural imagery, detailed environments and interactive 360° tours — created to help clients understand and feel every space before it is built.</p></div></section>
-    <section class="work" id="work"><div class="section-heading"><div><p class="eyebrow">02 — PORTFOLIO</p><h2>SELECTED <em>PROJECTS</em></h2></div><span class="project-count" id="project-count">—</span></div>
-      <div class="project-grid" id="project-grid"><div class="projects-loading">Loading published projects…</div></div>
-    </section>
-    <section class="tour-cta"><p class="eyebrow" id="tour-eyebrow-text">GO BEYOND THE IMAGE</p><h2 id="tour-heading-text">STEP INSIDE<br><em>THE DESIGN.</em></h2><p id="tour-description-text">Explore architectural spaces through immersive 360° virtual tours.</p><a class="button button-outline" href="tour.html"><span id="tour-button-text">LAUNCH VIRTUAL TOUR</span> <span>↗</span></a></section>
-  </main>
-  <footer><a class="brand" href="index.html"><span class="brand-mark" id="footer-brand-mark">YN<span>.</span></span><span class="brand-caption">ARCHITECTURAL<br>VISUALIZATION</span></a><span>CRAFTED WITH VISION · RIYADH, SAUDI ARABIA</span><span>© 2026 YASSINE NASSIR</span></footer>
-  <script src="js/site.js"></script>
-</body></html>
+<header class="top over">
+  <a class="logo" href="/" aria-label="YN 3D, home">YN<i>.</i></a>
+  <button class="burger" type="button" aria-expanded="false">Menu</button>
+  <nav><a href="#work">Projects</a><a href="#tours">Virtual tours</a><a href="#about">About</a><a class="btn hot" data-wa target="_blank" rel="noopener" hidden>WhatsApp</a></nav>
+</header>
+<main>
+<section class="hero">
+  <div id="layers"><video class="layer" id="film" muted loop playsinline autoplay></video></div>
+  <div class="hero-in">
+    <div>
+      <h1 id="title" dir="auto">Design your <em>vision.</em></h1>
+      <p class="lead" id="lead" dir="auto"></p>
+      <p class="who" id="who" dir="auto" hidden></p>
+      <div class="acts"><a class="btn hot" id="go-work" href="#work">Projects</a><a class="btn clear" id="go-about" href="#about">About</a></div>
+    </div>
+    <ul class="index" id="index" aria-label="Featured projects"></ul>
+  </div>
+</section>
+<section class="sec" id="work">
+  <div class="head"><h2>Projects</h2><div class="filters" id="filters"></div></div>
+  <div class="works" id="works"></div>
+</section>
+<section class="sec tours" id="tours">
+  <div class="head"><h2 id="tours-title" dir="auto">Virtual tours</h2><p id="tours-text" dir="auto"></p></div>
+  <div class="deck"><div class="stage" id="stage"></div><ul class="pick" id="pick"></ul></div>
+</section>
+<section class="sec about" id="about">
+  <h2 id="about-title" dir="auto">About</h2>
+  <div><p id="about-text" dir="auto"></p><p style="margin-top:28px"><a class="btn" data-wa target="_blank" rel="noopener" hidden>Talk on WhatsApp</a></p></div>
+</section>
+</main>
+<footer class="foot"><a class="logo" href="/" aria-label="YN 3D, home">YN<i>.</i></a><span>© Yassine Nassir 2026</span></footer>
+<script src="js/common.js"></script><script src="js/home.js"></script>
+</body>
+</html>
