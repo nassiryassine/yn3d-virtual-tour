@@ -10,7 +10,7 @@
       (e.status === 404 ? 'It may have been moved or unpublished.' : 'Check your connection, then refresh the page.') + '</p><a class="btn" href="/#work">See all projects</a></div>';
     return;
   }
-  const p = data.project, g = YN.sort(data.media);
+  const p = data.project, g = YN.sort(data.media, data.tours);
   const cover = p.cover_image || (g.images[0] || {}).image_url || '';
   document.title = p.title + ' | YN 3D';
   settings.then(s => YN.chrome(s, 'Hello, I saw your project "' + p.title + '" and would like to talk about mine.'));

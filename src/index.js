@@ -190,6 +190,59 @@ async function saveSiteSettings(db, columns, patch) {
   }
 }
 
+async function ensureToursTable(db) {
+  await db.prepare("CREATE TABLE IF NOT EXISTS tours (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, slug TEXT NOT NULL UNIQUE, project_id INTEGER, data TEXT NOT NULL DEFAULT '{}', live_data TEXT, sort_order INTEGER DEFAULT 0, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
+}
+
+// Keeps only the fields the viewer knows, with safe links and in-range numbers.
+const ARROW_SHAPES = ["chevron", "double", "arrow", "bold", "triangle", "nav", "steps", "door", "stairs", "pin", "dot"];
+function cleanTour(input) {
+  const source = input && typeof input === "object" ? input : {};
+  const list = (value, max) => (Array.isArray(value) ? value : []).slice(0, max).filter(x => x && typeof x === "object");
+  const text = (value, max = 160) => String(value ?? "").trim().slice(0, max);
+  const link = value => { const v = text(value, 1000); return /^https:\/\/[^\s"'<>]+$/i.test(v) ? v : ""; };
+  const number = (value, low, high, fallback) => value !== null && value !== "" && Number.isFinite(Number(value)) ? Math.min(high, Math.max(low, Number(value))) : fallback;
+  const key = value => /^[a-z0-9]{1,20}$/i.test(String(value ?? "")) ? String(value) : "";
+  const arrow = value => {
+    const v = value && typeof value === "object" ? value : {};
+    return {
+      shape: ARROW_SHAPES.includes(v.shape) ? v.shape : "chevron", ground: ["fill", "ring", "none"].includes(v.ground) ? v.ground : "fill",
+      color: /^#[0-9a-f]{6}$/i.test(String(v.color)) ? String(v.color).toLowerCase() : "#e8501e",
+      size: number(v.size, 0.5, 3, 1), turn: number(v.turn, 0, 360, 0), flat: v.flat === true, pulse: v.pulse === true, name: v.name !== false
+    };
+  };
+  const scenes = list(source.scenes, 200).map(x => ({
+    id: key(x.id), name: text(x.name), image: link(x.image), small: link(x.small), thumb: link(x.thumb),
+    width: Math.round(number(x.width, 512, 16384, 4096)),
+    view: { yaw: number(x.view?.yaw, -7, 7, 0), pitch: number(x.view?.pitch, -1.6, 1.6, 0), fov: number(x.view?.fov, 0.3, 2.2, 1.35) },
+    spots: list(x.spots, 100)
+  })).filter(x => x.id && x.image);
+  const ids = new Set(scenes.map(x => x.id));
+  for (const scene of scenes) {
+    scene.spots = scene.spots.map(h => {
+      const base = { id: key(h.id), yaw: number(h.yaw, -7, 7, 0), pitch: number(h.pitch, -1.6, 1.6, 0), title: text(h.title) };
+      if (h.kind === "go") return { ...base, kind: "go", to: key(h.to), look: arrow(h.look) };
+      const kind = ["text", "image", "video", "audio", "link"].includes(h.kind) ? h.kind : "text";
+      return { ...base, kind, text: text(h.text, 3000), url: link(h.url) };
+    }).filter(h => h.id);
+  }
+  return {
+    scenes,
+    floors: list(source.floors, 30).map(f => ({
+      id: key(f.id), name: text(f.name), image: link(f.image),
+      pins: list(f.pins, 200).map(p => ({ scene: key(p.scene), x: number(p.x, 0, 1, 0.5), y: number(p.y, 0, 1, 0.5), turn: number(p.turn, -20, 20, null) })).filter(p => ids.has(p.scene))
+    })).filter(f => f.id && f.image),
+    logo: link(source.logo), hideLogo: source.hideLogo === true, rotate: source.rotate !== false, strip: source.strip !== false, gyro: source.gyro !== false
+  };
+}
+function readTour(value) { try { return cleanTour(JSON.parse(value || "{}")); } catch { return cleanTour({}); } }
+// Arrows whose destination was never chosen, or was deleted, are not shown to visitors.
+function visitorTour(value) {
+  const tour = readTour(value), ids = new Set(tour.scenes.map(x => x.id));
+  for (const scene of tour.scenes) scene.spots = scene.spots.filter(h => h.kind !== "go" || ids.has(h.to));
+  return tour;
+}
+
 async function handleApi(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -253,7 +306,20 @@ async function handleApi(request, env) {
     const media = await env.DB.prepare(
       "SELECT id, github_path, image_url, image_type, sort_order FROM project_images WHERE project_id = ? ORDER BY sort_order, id"
     ).bind(project.id).all();
-    return json({ project, media: media.results || [] });
+    await ensureToursTable(env.DB);
+    const tours = await env.DB.prepare("SELECT name, slug, live_data FROM tours WHERE project_id = ? AND live_data IS NOT NULL ORDER BY sort_order, id").bind(project.id).all();
+    return json({
+      project, media: media.results || [],
+      tours: (tours.results || []).map(t => { const first = readTour(t.live_data).scenes[0]; return { name: t.name, slug: t.slug, cover: first ? first.thumb : "" }; })
+    });
+  }
+
+  const publicTourMatch = path.match(/^\/api\/public\/tours\/([a-z0-9-]+)$/);
+  if (publicTourMatch && method === "GET") {
+    await ensureToursTable(env.DB);
+    const tour = await env.DB.prepare("SELECT name, live_data FROM tours WHERE slug = ? AND live_data IS NOT NULL LIMIT 1").bind(publicTourMatch[1]).first();
+    if (!tour) return json({ error: "الجولة غير موجودة أو غير منشورة." }, 404);
+    return json({ name: tour.name, data: visitorTour(tour.live_data) });
   }
 
   if (!(await isAuthenticated(request, env))) return json({ error: "يرجى تسجيل الدخول أولاً." }, 401);
@@ -270,6 +336,50 @@ async function handleApi(request, env) {
     if (Object.prototype.hasOwnProperty.call(body, "whatsapp_number")) body.whatsapp_number = phone;
     await saveSiteSettings(env.DB, settingColumns, body);
     return json({ ok: true });
+  }
+
+  if (path === "/api/tours" || path.startsWith("/api/tours/")) {
+    await ensureToursTable(env.DB);
+    const projectOf = value => Number(value) > 0 ? Number(value) : null;
+    if (path === "/api/tours" && method === "GET") {
+      const rows = await env.DB.prepare("SELECT t.id, t.name, t.slug, t.project_id, t.data, t.live_data, p.title AS project_title FROM tours t LEFT JOIN projects p ON p.id = t.project_id ORDER BY t.id DESC").all();
+      return json({ tours: (rows.results || []).map(({ data, live_data, ...t }) => {
+        const scenes = readTour(data).scenes;
+        return { ...t, published: live_data !== null, scenes: scenes.length, cover: scenes[0] ? scenes[0].thumb : "" };
+      }) });
+    }
+    if (path === "/api/tours" && method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      const name = String(body.name || "").trim().slice(0, 160);
+      if (!name) return json({ error: "اسم الجولة مطلوب." }, 400);
+      const slug = (/[a-z0-9]/i.test(name) ? slugify(name).slice(0, 50) : "tour") + "-" + crypto.randomUUID().slice(0, 8);
+      const result = await env.DB.prepare("INSERT INTO tours (name, slug, project_id, data) VALUES (?, ?, ?, ?)").bind(name, slug, projectOf(body.project_id), JSON.stringify(cleanTour({}))).run();
+      return json({ ok: true, id: result.meta.last_row_id }, 201);
+    }
+    const tourMatch = path.match(/^\/api\/tours\/(\d+)(\/publish)?$/);
+    if (!tourMatch) return json({ error: "المسار غير موجود." }, 404);
+    const tourId = Number(tourMatch[1]);
+    const tour = await env.DB.prepare("SELECT * FROM tours WHERE id = ?").bind(tourId).first();
+    if (!tour) return json({ error: "الجولة غير موجودة." }, 404);
+    if (tourMatch[2] && method === "PUT") {
+      const body = await request.json().catch(() => ({}));
+      if (body.published && !readTour(tour.data).scenes.length) return json({ error: "أضف صورة 360° واحدة على الأقل قبل النشر." }, 400);
+      await env.DB.prepare("UPDATE tours SET live_data = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(body.published ? tour.data : null, tourId).run();
+      return json({ ok: true });
+    }
+    if (method === "GET") return json({ id: tour.id, name: tour.name, slug: tour.slug, project_id: tour.project_id, data: readTour(tour.data), published: tour.live_data !== null, changed: tour.live_data !== null && tour.live_data !== tour.data });
+    if (method === "PUT") {
+      const body = await request.json().catch(() => ({}));
+      const name = String(body.name ?? tour.name).trim().slice(0, 160) || tour.name;
+      const data = body.data ? JSON.stringify(cleanTour(body.data)) : tour.data;
+      await env.DB.prepare("UPDATE tours SET name = ?, project_id = ?, data = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+        .bind(name, Object.prototype.hasOwnProperty.call(body, "project_id") ? projectOf(body.project_id) : tour.project_id, data, tourId).run();
+      return json({ ok: true });
+    }
+    if (method === "DELETE") {
+      await env.DB.prepare("DELETE FROM tours WHERE id = ?").bind(tourId).run();
+      return json({ ok: true });
+    }
   }
 
   if (path === "/api/categories" && method === "GET") {
@@ -504,6 +614,8 @@ async function handleApi(request, env) {
 
   if (projectMatch && method === "DELETE") {
     const id = Number(projectMatch[1]);
+    await ensureToursTable(env.DB);
+    await env.DB.prepare("UPDATE tours SET project_id = NULL WHERE project_id = ?").bind(id).run();
     await env.DB.prepare("DELETE FROM project_images WHERE project_id = ?").bind(id).run();
     await env.DB.prepare("DELETE FROM projects WHERE id = ?").bind(id).run();
     return json({ ok: true });

@@ -9,16 +9,16 @@ const YN = {
   },
   isImage: m => ['cover', 'gallery', 'image'].includes(m.image_type),
   // Splits a project's media rows into the groups the pages show.
-  sort(media) {
+  sort(media, own = []) {
     const of = t => media.filter(m => m.image_type === t);
     return {
       images: media.filter(YN.isImage),
       films: of('video').filter(v => YN.film(v.image_url)),
-      tours: of('externalTour').map((t, i) => {
+      tours: own.map(t => ({ name: t.name, cover: t.cover, src: 'visit?t=' + encodeURIComponent(t.slug) })).concat(of('externalTour').map((t, i) => {
         let meta = {};
         try { meta = JSON.parse(t.github_path) || {}; } catch {}
         return { name: meta.name || 'Tour ' + (i + 1), cover: meta.coverImage || '', src: YN.tourSrc(t.image_url) };
-      }).filter(t => t.src),
+      }).filter(t => t.src)),
       scenes: of('tour360'),
       audio: of('projectAudio')[0] || null
     };

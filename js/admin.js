@@ -1,7 +1,7 @@
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const page = $('#page'), MAX = 20 * 1024 * 1024;
-let dirty = false, currentHash = '', drawing = 0;
+let dirty = false, currentHash = '', drawing = 0, leavePage = null;
 
 async function api(path, method = 'GET', body) {
   const form = body instanceof FormData;
@@ -77,6 +77,8 @@ $('#login').onsubmit = async e => {
 $('#logout').onclick = async () => { await api('/logout', 'POST').catch(() => {}); dirty = false; showLogin(); };
 function start() { $('#login').hidden = true; $('#app').hidden = false; route(); }
 async function route() {
+  // The tour editor saves on its own, so let it finish first.
+  if (leavePage) { const leave = leavePage; leavePage = null; await leave(); }
   if (dirty && location.hash !== currentHash) {
     const target = location.hash;
     history.replaceState(null, '', currentHash || '#projects');
@@ -85,12 +87,12 @@ async function route() {
   }
   dirty = false; currentHash = location.hash;
   const [name, id] = (location.hash.slice(1) || 'projects').split('/');
-  $$('.top nav a').forEach(a => a.toggleAttribute('aria-current', a.hash === '#' + (name === 'project' ? 'projects' : name)));
+  $$('.top nav a').forEach(a => a.toggleAttribute('aria-current', a.hash === '#' + ({ project: 'projects', tour: 'tours' }[name] || name)));
   const mine = ++drawing;
   page.innerHTML = '<p class="hint">جارٍ التحميل…</p>'; scrollTo(0, 0);
   try {
-    const draw = await ({ projects: projectsPage, project: () => projectPage(Number(id)), home: homePage, categories: categoriesPage }[name] || projectsPage)();
-    if (mine === drawing) draw();
+    const draw = await ({ projects: projectsPage, project: () => projectPage(Number(id)), tours: toursPage, tour: () => tourPage(Number(id)), home: homePage, categories: categoriesPage }[name] || projectsPage)();
+    if (mine === drawing) await draw();
   } catch (e) { if (mine === drawing) page.innerHTML = '<p class="err">' + esc(e.message) + '</p>'; }
 }
 addEventListener('hashchange', route);
@@ -119,7 +121,7 @@ async function projectsPage() {
 }
 
 async function projectPage(id) {
-  const [{ projects }, { categories }, first] = await Promise.all([api('/projects'), api('/categories'), api('/projects/' + id + '/media')]);
+  const [{ projects }, { categories }, first, { tours }] = await Promise.all([api('/projects'), api('/categories'), api('/projects/' + id + '/media'), api('/tours')]);
   const p = projects.find(x => x.id === id);
   if (!p) throw new Error('هذا المشروع غير موجود.');
   let media = first.media, cover = first.cover_image;
@@ -142,9 +144,10 @@ async function projectPage(id) {
         '<label>الترتيب في الموقع<input name="sort_order" type="number" value="' + (p.sort_order || 0) + '"><span class="hint">الرقم الأصغر يظهر أولاً</span></label>' +
         '<label>رابط الصفحة<input name="slug" dir="ltr" value="' + esc(p.slug) + '"><span class="hint">تغييره يوقف الروابط التي أرسلتها من قبل</span></label></div></section>' +
       '<section class="box"><header><h2>الفيديو</h2><p class="hint">الصق رابط YouTube أو Vimeo أو Google Drive.</p></header><div class="lines" id="videos"></div><div><button type="button" class="btn line" id="addVideo">إضافة فيديو</button></div></section>' +
-      '<section class="box"><header><h2>الجولات الافتراضية</h2><p class="hint">الصق رابط الجولة من Panoee، وهو يبدأ بـ <bdi>https://tour.panoee.net/</bdi></p></header><div class="lines" id="tours"></div><div><button type="button" class="btn line" id="addTour">إضافة جولة</button></div></section>' +
-      saveBar('المعلومات والفيديو والجولات') + '</form>' +
-      '<section class="box" style="margin-top:20px"><header><h2>صور 360°</h2><p class="hint">اختياري، إذا أردت عرض بانوراما بدون Panoee. تُحفظ مباشرة.</p></header>' + drop('addPanos', 'اسحب صور البانوراما هنا أو اضغط للاختيار', 'العرض ضعف الارتفاع، مثل 8192×4096', 'image/jpeg,image/png,image/webp', true) + '<div class="pics" id="panos"></div></section>' +
+      '<section class="box"><header><h2>روابط Panoee</h2><p class="hint">للجولات القديمة فقط. الصق رابط الجولة، وهو يبدأ بـ <bdi>https://tour.panoee.net/</bdi></p></header><div class="lines" id="tours"></div><div><button type="button" class="btn line" id="addTour">إضافة جولة</button></div></section>' +
+      saveBar('المعلومات والفيديو وروابط Panoee') + '</form>' +
+      '<section class="box" style="margin-top:20px"><header><h2>الجولات الافتراضية</h2><p class="hint">تصنعها هنا من صور 360°، وتظهر في صفحة المشروع بعد نشرها.</p></header><div class="list">' + tours.filter(t => t.project_id === id).map(tourCard).join('') + '</div><div><button type="button" class="btn" id="newTour">إضافة جولة لهذا المشروع</button></div></section>' +
+      '<section class="box"' + (panos().length ? '' : ' hidden') + '><header><h2>صور 360°</h2><p class="hint">اختياري، إذا أردت عرض بانوراما بدون Panoee. تُحفظ مباشرة.</p></header>' + drop('addPanos', 'اسحب صور البانوراما هنا أو اضغط للاختيار', 'العرض ضعف الارتفاع، مثل 8192×4096', 'image/jpeg,image/png,image/webp', true) + '<div class="pics" id="panos"></div></section>' +
       '<section class="box"><header><h2>الموسيقى</h2><p class="hint">اختياري. يشغلها الزائر بنفسه من صفحة المشروع.</p></header><div id="audio"></div>' + drop('addAudio', 'اختر ملف MP3', 'حتى 20 ميجابايت', 'audio/mpeg,.mp3') + '</section>' +
       '<button type="button" class="text bad" id="del">حذف المشروع</button>';
 
@@ -235,6 +238,7 @@ async function projectPage(id) {
       if (!await ask({ title: 'حذف «' + p.title + '»؟', text: 'سيُحذف المشروع من الموقع ولا يمكن استرجاعه. إذا أردت إخفاءه فقط، استعمل «إخفاء من الموقع».', yes: 'حذف المشروع' })) return;
       if (await run(e.target, 'جارٍ الحذف…', 'تم حذف المشروع', () => api('/projects/' + id, 'DELETE'))) { dirty = false; location.hash = '#projects'; }
     };
+    $('#newTour').onclick = e => newTour(e.target, id);
     pub(); paint();
   };
 }

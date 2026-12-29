@@ -35,7 +35,7 @@
   catch { $('works').innerHTML = '<p class="soon">The projects could not be loaded. Refresh the page to try again.</p>'; return; }
 
   const details = await Promise.all(projects.map(p =>
-    YN.get('/projects/' + encodeURIComponent(p.slug)).then(d => YN.sort(d.media)).catch(() => YN.sort([]))));
+    YN.get('/projects/' + encodeURIComponent(p.slug)).then(d => YN.sort(d.media, d.tours)).catch(() => YN.sort([]))));
   projects.forEach((p, i) => { p.g = details[i]; p.cover = p.cover_image || (p.g.images[0] || {}).image_url || ''; });
   const link = p => 'project.html?slug=' + encodeURIComponent(p.slug);
 
